@@ -33,14 +33,26 @@
 </head>
 <body class="bg-nms-bg text-nms-text font-sans antialiased min-h-screen flex flex-col items-center p-4 md:p-8">
 
-    <div class="w-full max-w-5xl mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-nms-border pb-4">
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-nms-bg z-50 flex flex-col items-center justify-center">
+        <span class="text-5xl mb-4 animate-pulse">🌌</span>
+        <h2 class="text-3xl font-bold text-white mb-2">Blueprint<span class="text-nms-accent">OS</span></h2>
+        <p class="text-slate-400 mb-8">Awaiting No Man's Sky database connection...</p>
+        <label class="cursor-pointer bg-nms-accent hover:bg-orange-600 text-white px-6 py-3 rounded-lg transition-colors text-lg font-medium shadow-lg shadow-orange-500/20">
+            <span>📁 Load items.json</span>
+            <input type="file" id="fileInputOverlay" accept=".json" class="hidden" onchange="handleFileUpload(event)">
+        </label>
+    </div>
+
+    <!-- Header -->
+    <div class="w-full max-w-7xl mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-nms-border pb-4">
         <div>
             <h1 class="text-3xl md:text-4xl font-bold text-white tracking-tight">Blueprint<span class="text-nms-accent">OS</span></h1>
             <p class="text-sm text-slate-400 mt-1">Deep Storage Edition + Inventory Tracking</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded transition-colors text-sm font-medium flex items-center gap-2 shadow-sm border border-slate-500">
-                <span>📁 Load Data</span>
+                <span>📁 Update DB</span>
                 <input type="file" id="fileInput" accept=".json" class="hidden" onchange="handleFileUpload(event)">
             </label>
             <button onclick="clearInventory()" class="text-sm bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 px-3 py-2 rounded transition-colors border border-yellow-500/20">
@@ -52,55 +64,76 @@
         </div>
     </div>
 
-    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div class="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-6">
 
+        <!-- Left Pane: Search & Active Build Plan -->
         <div class="lg:col-span-5 flex flex-col gap-4">
-            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border flex flex-col h-[650px] overflow-hidden">
-                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
-                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
-                        <span>🛠️</span> Target Items
-                    </h2>
+            
+            <!-- Search Box -->
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border p-4 relative z-20">
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">🔍</span>
+                    <input type="text" id="searchInput" placeholder="Search to add items to build plan..." 
+                           class="w-full bg-slate-900 text-white pl-10 pr-4 py-3 rounded-lg border border-slate-600 focus:outline-none focus:border-nms-accent disabled:opacity-50 transition-colors shadow-inner"
+                           oninput="handleSearch(this.value)" disabled autocomplete="off">
                 </div>
-                
-                <div class="p-4 border-b border-slate-700/50 bg-slate-800/30">
-                    <input type="text" id="searchInput" placeholder="Search database..." 
-                           class="w-full bg-slate-900 text-white px-4 py-2 rounded-lg border border-slate-600 focus:outline-none focus:border-nms-accent disabled:opacity-50 transition-colors shadow-inner"
-                           onkeyup="filterItems(this.value)" disabled>
-                </div>
+                <!-- Floating Dropdown -->
+                <ul id="searchResults" class="absolute left-0 right-0 top-full mt-2 bg-slate-800 border border-slate-600 rounded-lg max-h-64 overflow-y-auto hidden shadow-2xl">
+                </ul>
+            </div>
 
-                <div id="build-list" class="p-2 flex-1 overflow-y-auto">
-                    <div id="status-message" class="p-8 text-center text-slate-400 flex flex-col items-center justify-center border-2 border-dashed border-slate-700 rounded-lg m-2 h-4/5">
-                        <span class="text-4xl mb-4 animate-pulse">⚙️</span>
-                        <p>Initializing database...</p>
-                    </div>
+            <!-- Build Plan List -->
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border flex flex-col flex-1 min-h-[500px]">
+                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border flex justify-between items-center">
+                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                        <span>📋</span> Active Build Plan
+                    </h2>
+                    <span id="planCount" class="text-xs font-bold text-nms-accent bg-orange-500/10 px-2 py-1 rounded-full border border-orange-500/20">0 Items</span>
+                </div>
+                <div id="build-list" class="p-3 flex-1 overflow-y-auto content-start">
+                    <!-- Build plan items render here -->
                 </div>
             </div>
         </div>
 
-        <div class="lg:col-span-7 flex flex-col gap-6">
+        <!-- Right Pane: Requirements -->
+        <div class="lg:col-span-7 flex flex-col gap-6" id="results-container">
+            <!-- Components -->
             <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden">
-                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border flex justify-between items-center">
+                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
                     <h2 class="text-lg font-semibold text-white flex items-center gap-2">
                         <span>⚙️</span> Crafted Components
                     </h2>
+                    <p class="text-xs text-slate-400 mt-1">Intermediate items crafted in your inventory.</p>
                 </div>
                 <div class="p-6">
-                    <ul id="components-list" class="flex flex-col gap-1">
-                        <li class="text-slate-500 italic py-2">Waiting for data...</li>
-                    </ul>
+                    <ul id="components-list" class="flex flex-col gap-1"></ul>
                 </div>
             </div>
 
+            <!-- Refined Materials -->
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden">
+                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
+                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                        <span>🔮</span> Refined Materials
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1">Processed using a Refiner.</p>
+                </div>
+                <div class="p-6">
+                    <ul id="refined-list" class="flex flex-col gap-1"></ul>
+                </div>
+            </div>
+
+            <!-- Raw Materials -->
             <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden border-t-4 border-t-nms-accent">
                 <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
                     <h2 class="text-lg font-semibold text-white flex items-center gap-2">
                         <span>⛏️</span> Total Raw Materials
                     </h2>
+                    <p class="text-xs text-slate-400 mt-1">Base elements to mine, harvest, or gather.</p>
                 </div>
                 <div class="p-6">
-                    <ul id="raw-list" class="flex flex-col gap-1">
-                        <li class="text-slate-500 italic py-2">Waiting for data...</li>
-                    </ul>
+                    <ul id="raw-list" class="flex flex-col gap-1"></ul>
                 </div>
             </div>
         </div>
@@ -110,8 +143,19 @@
     // --- 1. STATE VARIABLES ---
     let database = {};
     let buildPlan = JSON.parse(localStorage.getItem('nmsBuildPlan')) || {};
-    let inventory = JSON.parse(localStorage.getItem('nmsInventory')) || {}; // NEW: Inventory tracking
-    let searchTerm = "";
+    let inventory = JSON.parse(localStorage.getItem('nmsInventory')) || {}; 
+
+    // We manually assign common standard refiner ratios because in game, "recipes" arrays 
+    // are highly dynamic, but these are universally required for base building.
+    const REFINED_RECIPES = {
+        "Pure Ferrite": { "Ferrite Dust": 1 },
+        "Magnetised Ferrite": { "Pure Ferrite": 2 },
+        "Condensed Carbon": { "Carbon": 2 },
+        "Sodium Nitrate": { "Sodium": 2 },
+        "Ionised Cobalt": { "Cobalt": 2 },
+        "Chromatic Metal": { "Copper": 2 },
+        "Chlorine": { "Salt": 2 }
+    };
 
     // --- 2. INDEXED DB ENGINE ---
     const DB_NAME = 'NMSBlueprintOS';
@@ -164,6 +208,7 @@
                 
                 database = formatDataForApp(rawData);
                 await saveDatabaseToBrowser(database);
+                document.getElementById('loading-overlay').style.display = 'none';
                 startApp();
             } catch (error) {
                 console.error("Error parsing JSON:", error);
@@ -181,79 +226,150 @@
 
         for (const [id, item] of Object.entries(rawData)) {
             if (!item.name) continue; 
-            let hasRecipe = item.ingredients && item.ingredients.length > 0;
-            let type = hasRecipe ? "component" : "raw"; 
+            
+            let hasIngredients = item.ingredients && item.ingredients.length > 0;
+            let type = "raw";
             let recipe = {};
             
-            if (hasRecipe) {
+            // 1. Inventory crafted components
+            if (hasIngredients) {
+                type = "component";
                 item.ingredients.forEach(ing => {
                     let ingredientName = idToNameMap[ing.id] || ing.id;
                     recipe[ingredientName] = ing.amount;
                 });
+            } 
+            // 2. Fix for Refiner items acting as Raw Materials
+            else if (REFINED_RECIPES[item.name]) {
+                type = "refined";
+                recipe = REFINED_RECIPES[item.name];
             }
-            formattedDB[item.name] = { type, recipe };
+
+            // Cleanup category name for nicer UI tags
+            let category = item.category || "Item";
+            category = category.replace(/^(technology_category_|product_category_|substance_category_)/, '').replace(/_/g, ' ');
+            
+            formattedDB[item.name] = { type, recipe, category };
         }
+        
         return Object.keys(formattedDB).sort().reduce((obj, key) => {
             obj[key] = formattedDB[key];
             return obj;
         }, {});
     }
 
-    // --- 5. UI RENDERERS ---
+    // --- 5. UI CONTROLLERS ---
+    function handleSearch(query) {
+        const resultsEl = document.getElementById('searchResults');
+        resultsEl.innerHTML = '';
+        if (!query.trim()) {
+            resultsEl.classList.add('hidden');
+            return;
+        }
+
+        const lowerQuery = query.toLowerCase();
+        let matches = 0;
+        
+        for (const itemName of Object.keys(database)) {
+            if (itemName.toLowerCase().includes(lowerQuery)) {
+                if (matches >= 20) break;
+                matches++;
+                
+                const typeTag = database[itemName].category;
+                
+                const li = document.createElement('li');
+                li.className = 'px-4 py-3 hover:bg-slate-700 cursor-pointer text-white flex justify-between items-center border-b border-slate-700/50 last:border-0 transition-colors';
+                li.innerHTML = `
+                    <span class="font-medium">${itemName}</span>
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 bg-slate-900/80 px-2 py-1 rounded border border-slate-700">${typeTag}</span>
+                `;
+                li.onclick = () => {
+                    adjustQty(itemName, 1);
+                    document.getElementById('searchInput').value = '';
+                    resultsEl.classList.add('hidden');
+                };
+                resultsEl.appendChild(li);
+            }
+        }
+        
+        if (matches > 0) {
+            resultsEl.classList.remove('hidden');
+        } else {
+            resultsEl.innerHTML = '<li class="px-4 py-3 text-slate-500 italic text-center">No matching items found</li>';
+            resultsEl.classList.remove('hidden');
+        }
+    }
+
+    document.addEventListener('click', (e) => {
+        const searchInput = document.getElementById('searchInput');
+        const searchResults = document.getElementById('searchResults');
+        if (searchInput && searchResults) {
+            if (!e.target.closest('#searchInput') && !e.target.closest('#searchResults')) {
+                searchResults.classList.add('hidden');
+            }
+        }
+    });
+
     function renderBuildPlan() {
         const buildList = document.getElementById('build-list');
+        const planCount = document.getElementById('planCount');
         
-        // 1. Capture focus AND cursor position
         const activeEl = document.activeElement;
         const focusedId = activeEl ? activeEl.id : null;
         const start = activeEl ? activeEl.selectionStart : null;
         const end = activeEl ? activeEl.selectionEnd : null;
 
         buildList.innerHTML = '';
+        const planItems = Object.keys(buildPlan).sort();
+        planCount.textContent = `${planItems.length} Items`;
 
-        const allItems = Object.keys(database);
-        
-        allItems.forEach(itemName => {
-            if (searchTerm && !itemName.toLowerCase().includes(searchTerm.toLowerCase())) {
-                if (!buildPlan[itemName]) return; 
-            }
+        if (planItems.length === 0) {
+            buildList.innerHTML = `
+                <div class="h-full flex flex-col items-center justify-center text-slate-500 text-center px-4 opacity-60 pb-8">
+                    <span class="text-4xl mb-2">📄</span>
+                    <p>Your build plan is empty.</p>
+                    <p class="text-sm mt-1">Search and add items using the bar above.</p>
+                </div>
+            `;
+            return;
+        }
 
-            const currentQty = buildPlan[itemName] || 0;
-            const hasValue = currentQty > 0;
-            const bgClass = hasValue ? 'bg-slate-700/80 border-slate-500 shadow-sm' : 'bg-transparent border-transparent hover:bg-slate-800/50';
-            const textClass = hasValue ? 'text-white font-semibold' : 'text-slate-400';
+        planItems.forEach(itemName => {
+            const currentQty = buildPlan[itemName];
             const safeName = itemName.replace(/'/g, "\\'");
             const inputId = `input-plan-${itemName.replace(/\s+/g, '-')}`;
+            const typeTag = database[itemName]?.category || 'Item';
 
             const row = document.createElement('div');
-            row.className = `flex justify-between items-center p-3 rounded-lg border transition-all duration-200 mx-2 mb-1 ${bgClass}`;
+            row.className = `flex justify-between items-center p-3 rounded-lg border border-slate-600 bg-slate-700/50 shadow-sm mb-2 mx-1 transition-all group hover:bg-slate-700/80`;
             row.innerHTML = `
-                <span class="${textClass} truncate pr-4" title="${itemName}">${itemName}</span>
-                <div class="flex items-center gap-1 bg-nms-bg rounded-md p-1 border border-nms-border shadow-inner shrink-0">
-                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${safeName}', -1)">-</button>
-                    <input type="text" inputmode="numeric" value="${currentQty}" id="${inputId}"
-                           class="w-14 bg-transparent text-center text-white font-mono focus:outline-none"
-                           oninput="this.value = this.value.replace(/[^0-9]/g, ''); manualSetQty('${safeName}', this.value)">
-                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${safeName}', 1)">+</button>
+                <div class="flex flex-col overflow-hidden mr-2">
+                    <span class="text-white font-semibold truncate" title="${itemName}">${itemName}</span>
+                    <span class="text-[10px] text-slate-400 capitalize">${typeTag}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-1 bg-slate-900 rounded-md p-1 border border-slate-600 shadow-inner">
+                        <button class="w-7 h-7 rounded bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-600 transition flex items-center justify-center font-bold" onclick="adjustQty('${safeName}', -1)">-</button>
+                        <input type="text" inputmode="numeric" value="${currentQty}" id="${inputId}"
+                               class="w-10 bg-transparent text-center text-white font-mono text-sm focus:outline-none"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, ''); manualSetQty('${safeName}', this.value)">
+                        <button class="w-7 h-7 rounded bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-600 transition flex items-center justify-center font-bold" onclick="adjustQty('${safeName}', 1)">+</button>
+                    </div>
+                    <button class="w-7 h-7 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/20 transition flex items-center justify-center" onclick="updatePlan('${safeName}', 0)" title="Remove item">
+                        ✕
+                    </button>
                 </div>
             `;
             buildList.appendChild(row);
         });
 
-        // 2. Restore focus AND cursor position
         if (focusedId) {
             const el = document.getElementById(focusedId);
             if (el) {
                 el.focus();
-                // This ensures the cursor stays where you were typing
                 if (start !== null) el.setSelectionRange(start, end);
             }
         }
-    }
-
-    function filterItems(val) {
-        searchTerm = val;
-        renderBuildPlan();
     }
 
     // --- 6. LOGIC HANDLERS ---
@@ -276,14 +392,13 @@
         calculateRequirements();
     }
 
-    // NEW: Handle inventory input changes
     function updateInventory(item, value) {
         let have = Math.max(0, parseInt(value) || 0);
         if (have > 0) inventory[item] = have;
         else delete inventory[item];
         
         localStorage.setItem('nmsInventory', JSON.stringify(inventory));
-        calculateRequirements(); // Re-render the right side to show progress
+        calculateRequirements(); 
     }
 
     function clearPlan() {
@@ -297,7 +412,6 @@
         }
     }
 
-    // NEW: Clear just the collected inventory
     function clearInventory() {
         if(confirm("Reset all collected inventory amounts to zero?")) {
             inventory = {};
@@ -311,40 +425,41 @@
         if (Object.keys(database).length === 0) return;
 
         let componentsNeeded = {};
+        let refinedNeeded = {};
         let rawNeeded = {};
 
-        // The new "Smart" Breakdown Engine
+        // Clone inventory locally so we can decrement stock appropriately across branches
+        let availableInv = { ...inventory };
+
         function breakdown(itemName, requiredAmount, isTopLevel = false) {
             const itemData = database[itemName];
-            
-            // If the item doesn't exist, or we need 0 of it, stop calculating.
             if (!itemData || requiredAmount <= 0) return; 
 
-            // Step 1: Check Inventory. 
-            // How many do we already have? (We ignore the inventory of the top-level target items)
-            let currentStock = isTopLevel ? 0 : (inventory[itemName] || 0);
-            
-            // Step 2: Calculate Shortfall. 
-            // How many do we STILL need to build from scratch?
-            let shortfall = Math.max(0, requiredAmount - currentStock);
-
-            // Step 3: Log the Component
-            if (!isTopLevel && itemData.type === "component") {
-                // We record the GROSS amount needed so the UI still shows your overall goal
-                componentsNeeded[itemName] = (componentsNeeded[itemName] || 0) + requiredAmount;
+            // Calculate Inventory coverage
+            let currentStock = 0;
+            if (!isTopLevel) {
+                currentStock = Math.min(requiredAmount, availableInv[itemName] || 0);
+                availableInv[itemName] -= currentStock; // Consume it from cloned pool
             }
+            
+            // How much remains to be crafted from lower-tier elements?
+            let shortfall = requiredAmount - currentStock;
 
-            // Step 4: Log the Raw Materials
+            // Log requirement for UI rendering 
+            if (!isTopLevel) {
+                if (itemData.type === "component") {
+                    componentsNeeded[itemName] = (componentsNeeded[itemName] || 0) + requiredAmount;
+                } else if (itemData.type === "refined") {
+                    refinedNeeded[itemName] = (refinedNeeded[itemName] || 0) + requiredAmount;
+                }
+            }
             if (itemData.type === "raw") {
                 rawNeeded[itemName] = (rawNeeded[itemName] || 0) + requiredAmount;
             } 
             
-            // Step 5: The Magic Trick
-            else if (itemData.recipe) {
+            // Recurse down the tree
+            else if (itemData.recipe && shortfall > 0) {
                 for (const [ingredient, amountPerItem] of Object.entries(itemData.recipe)) {
-                    // CRITICAL: We only pass the SHORTFALL down to the next tier.
-                    // If you needed 5, but have 5, shortfall is 0. It passes 0 down, 
-                    // completely erasing the raw material requirement!
                     breakdown(ingredient, amountPerItem * shortfall, false);
                 }
             }
@@ -355,36 +470,34 @@
             breakdown(item, qty, true); 
         }
 
-        renderResults(componentsNeeded, rawNeeded);
+        renderResults(componentsNeeded, refinedNeeded, rawNeeded);
     }
 
-    // NEW: Helper to build the visual row with progress inputs
     function buildResultRow(name, totalNeeded, isRaw) {
         const have = inventory[name] || 0;
         const isComplete = have >= totalNeeded;
         const percent = Math.min(100, (have / totalNeeded) * 100);
         const inputId = `input-inv-${name.replace(/\s+/g, '-')}`;
 
-        const textStyle = isComplete ? 'text-slate-500 line-through' : 'text-slate-300 font-medium';
+        const textStyle = isComplete ? 'text-slate-500 line-through' : 'text-slate-200 font-medium';
         const totalBoxStyle = isComplete ? 'bg-green-900/30 text-green-500 border-green-800' : 
-                             (isRaw ? 'bg-slate-900 text-nms-accent border-slate-700' : 'bg-slate-700 text-white border-slate-600');
+                             (isRaw ? 'bg-orange-900/20 text-nms-accent border-orange-500/30' : 'bg-slate-700 text-white border-slate-600');
         const inputBg = isComplete ? 'bg-slate-800/50 text-slate-500 border-slate-700' : 'bg-slate-800 text-white border-slate-500 focus:border-nms-accent focus:ring-1 focus:ring-nms-accent';
 
         return `
-            <li class="flex flex-col py-3 border-b border-slate-700/50 last:border-0">
+            <li class="flex flex-col py-3 border-b border-slate-700/50 last:border-0 group">
                 <div class="flex justify-between items-center w-full gap-4">
-                    <span class="${textStyle} truncate" title="${name}">${name}</span>
+                    <span class="${textStyle} truncate flex-1" title="${name}">${name}</span>
                     <div class="flex items-center gap-2 shrink-0">
-                        <div class="relative">
-                            <span class="absolute text-xs text-slate-500 -top-4 right-1">Have</span>
+                        <div class="relative flex items-center">
+                            <span class="text-[10px] uppercase tracking-wider text-slate-500 mr-2 hidden sm:block">Have</span>
                             <input type="text" inputmode="numeric" value="${have > 0 ? have : ''}" placeholder="0" id="${inputId}"
-                                   class="w-20 ${inputBg} text-right font-mono px-2 py-1 rounded outline-none transition-all shadow-inner"
+                                   class="w-16 sm:w-20 ${inputBg} text-right font-mono px-2 py-1 rounded outline-none transition-all shadow-inner"
                                    oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateInventory('${name.replace(/'/g, "\\'")}', this.value)">
                         </div>
-                        <span class="text-slate-500 text-lg">/</span>
-                        <div class="relative">
-                            <span class="absolute text-xs text-slate-500 -top-4 right-1">Need</span>
-                            <span class="inline-block w-20 text-center font-mono font-bold ${totalBoxStyle} px-2 py-1 rounded shadow-sm border">${totalNeeded}</span>
+                        <span class="text-slate-600 text-lg mx-1">/</span>
+                        <div class="relative flex items-center">
+                            <span class="inline-block w-16 sm:w-20 text-center font-mono font-bold ${totalBoxStyle} px-2 py-1 rounded shadow-sm border">${totalNeeded}</span>
                         </div>
                     </div>
                 </div>
@@ -397,29 +510,28 @@
         `;
     }
 
-    function renderResults(components, raw) {
+    function renderResults(components, refined, raw) {
         const compList = document.getElementById('components-list');
+        const refList = document.getElementById('refined-list');
         const rawList = document.getElementById('raw-list');
         
-        // 1. Capture focus AND cursor position
         const activeEl = document.activeElement;
         const focusedId = activeEl ? activeEl.id : null;
         const start = activeEl ? activeEl.selectionStart : null;
         const end = activeEl ? activeEl.selectionEnd : null;
 
-        compList.innerHTML = '';
-        rawList.innerHTML = '';
-
         const compKeys = Object.entries(components).sort((a,b) => b[1] - a[1]);
-        const rawKeys = Object.entries(raw).sort((a,b) => b[1] - a[1]);
-
         if (compKeys.length === 0) compList.innerHTML = '<li class="text-slate-500 italic py-2">No intermediate components required.</li>';
-        else compKeys.forEach(([name, amount]) => compList.innerHTML += buildResultRow(name, amount, false));
+        else compList.innerHTML = compKeys.map(([n, a]) => buildResultRow(n, a, false)).join('');
 
+        const refKeys = Object.entries(refined).sort((a,b) => b[1] - a[1]);
+        if (refKeys.length === 0) refList.innerHTML = '<li class="text-slate-500 italic py-2">No refined materials required.</li>';
+        else refList.innerHTML = refKeys.map(([n, a]) => buildResultRow(n, a, false)).join('');
+
+        const rawKeys = Object.entries(raw).sort((a,b) => b[1] - a[1]);
         if (rawKeys.length === 0) rawList.innerHTML = '<li class="text-slate-500 italic py-2">No raw materials required.</li>';
-        else rawKeys.forEach(([name, amount]) => rawList.innerHTML += buildResultRow(name, amount, true));
+        else rawList.innerHTML = rawKeys.map(([n, a]) => buildResultRow(n, a, true)).join('');
 
-        // 2. Restore focus AND cursor position
         if (focusedId) {
             const el = document.getElementById(focusedId);
             if (el) {
@@ -441,23 +553,12 @@
             const cachedData = await loadDatabaseFromBrowser();
             if (cachedData && Object.keys(cachedData).length > 0) {
                 database = cachedData;
+                document.getElementById('loading-overlay').style.display = 'none';
                 startApp();
-            } else {
-                showUploadPrompt();
             }
         } catch (error) {
-            showUploadPrompt();
+            // Keep overlay open
         }
-    }
-
-    function showUploadPrompt() {
-        document.getElementById('build-list').innerHTML = `
-            <div class="p-8 text-center text-slate-400 flex flex-col items-center justify-center border-2 border-dashed border-slate-700 rounded-lg m-2 h-4/5">
-                <span class="text-4xl mb-4">🌌</span>
-                <p>Awaiting database connection...</p>
-                <p class="text-sm mt-2 text-slate-500">Use the button above to load your items.json file.</p>
-            </div>
-        `;
     }
 
     init();
