@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NMS Blueprint App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        nms: {
+                            bg: '#0f172a',      
+                            panel: '#1e293b',   
+                            accent: '#f97316',  
+                            text: '#cbd5e1',    
+                            border: '#334155'   
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        input[type="number"]::-webkit-inner-spin-button, 
+        input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+<body class="bg-nms-bg text-nms-text font-sans antialiased min-h-screen flex flex-col items-center p-4 md:p-8">
+
+    <div class="w-full max-w-5xl mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-nms-border pb-4">
+        <div>
+            <h1 class="text-3xl md:text-4xl font-bold text-white tracking-tight">Blueprint<span class="text-nms-accent">OS</span></h1>
+            <p class="text-sm text-slate-400 mt-1">Deep Storage Edition + Inventory Tracking</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded transition-colors text-sm font-medium flex items-center gap-2 shadow-sm border border-slate-500">
+                <span>📁 Load Data</span>
+                <input type="file" id="fileInput" accept=".json" class="hidden" onchange="handleFileUpload(event)">
+            </label>
+            <button onclick="clearInventory()" class="text-sm bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 px-3 py-2 rounded transition-colors border border-yellow-500/20">
+                Clear Inv
+            </button>
+            <button onclick="clearPlan()" class="text-sm bg-red-500/10 text-red-400 hover:bg-red-500/20 px-3 py-2 rounded transition-colors border border-red-500/20">
+                Clear Plan
+            </button>
+        </div>
+    </div>
+
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <div class="lg:col-span-5 flex flex-col gap-4">
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border flex flex-col h-[650px] overflow-hidden">
+                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
+                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                        <span>🛠️</span> Target Items
+                    </h2>
+                </div>
+                
+                <div class="p-4 border-b border-slate-700/50 bg-slate-800/30">
+                    <input type="text" id="searchInput" placeholder="Search database..." 
+                           class="w-full bg-slate-900 text-white px-4 py-2 rounded-lg border border-slate-600 focus:outline-none focus:border-nms-accent disabled:opacity-50 transition-colors shadow-inner"
+                           onkeyup="filterItems(this.value)" disabled>
+                </div>
+
+                <div id="build-list" class="p-2 flex-1 overflow-y-auto">
+                    <div id="status-message" class="p-8 text-center text-slate-400 flex flex-col items-center justify-center border-2 border-dashed border-slate-700 rounded-lg m-2 h-4/5">
+                        <span class="text-4xl mb-4 animate-pulse">⚙️</span>
+                        <p>Initializing database...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-7 flex flex-col gap-6">
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden">
+                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border flex justify-between items-center">
+                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                        <span>⚙️</span> Crafted Components
+                    </h2>
+                </div>
+                <div class="p-6">
+                    <ul id="components-list" class="flex flex-col gap-1">
+                        <li class="text-slate-500 italic py-2">Waiting for data...</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden border-t-4 border-t-nms-accent">
+                <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
+                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                        <span>⛏️</span> Total Raw Materials
+                    </h2>
+                </div>
+                <div class="p-6">
+                    <ul id="raw-list" class="flex flex-col gap-1">
+                        <li class="text-slate-500 italic py-2">Waiting for data...</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- 1. STATE VARIABLES ---
+    let database = {};
+    let buildPlan = JSON.parse(localStorage.getItem('nmsBuildPlan')) || {};
+    let inventory = JSON.parse(localStorage.getItem('nmsInventory')) || {}; // NEW: Inventory tracking
+    let searchTerm = "";
+
+    // --- 2. INDEXED DB ENGINE ---
+    const DB_NAME = 'NMSBlueprintOS';
+    const STORE_NAME = 'databaseStore';
+
+    function openDB() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, 1);
+            request.onerror = (e) => reject("IndexedDB error");
+            request.onsuccess = (e) => resolve(e.target.result);
+            request.onupgradeneeded = (e) => {
+                e.target.result.createObjectStore(STORE_NAME);
+            };
+        });
+    }
+
+    async function saveDatabaseToBrowser(data) {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            store.put(data, 'primaryDataset');
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+    }
+
+    async function loadDatabaseFromBrowser() {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.get('primaryDataset');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    // --- 3. FILE UPLOADER ---
+    function handleFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            try {
+                const rawText = e.target.result;
+                const cleanText = rawText.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+                const rawData = JSON.parse(cleanText);
+                
+                database = formatDataForApp(rawData);
+                await saveDatabaseToBrowser(database);
+                startApp();
+            } catch (error) {
+                console.error("Error parsing JSON:", error);
+                alert("Error reading file. Ensure it is a valid JSON dataset.");
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    // --- 4. DATA MAPPER ---
+    function formatDataForApp(rawData) {
+        let formattedDB = {};
+        let idToNameMap = {};
+        for (const [id, item] of Object.entries(rawData)) idToNameMap[id] = item.name;
+
+        for (const [id, item] of Object.entries(rawData)) {
+            if (!item.name) continue; 
+            let hasRecipe = item.ingredients && item.ingredients.length > 0;
+            let type = hasRecipe ? "component" : "raw"; 
+            let recipe = {};
+            
+            if (hasRecipe) {
+                item.ingredients.forEach(ing => {
+                    let ingredientName = idToNameMap[ing.id] || ing.id;
+                    recipe[ingredientName] = ing.amount;
+                });
+            }
+            formattedDB[item.name] = { type, recipe };
+        }
+        return Object.keys(formattedDB).sort().reduce((obj, key) => {
+            obj[key] = formattedDB[key];
+            return obj;
+        }, {});
+    }
+
+    // --- 5. UI RENDERERS ---
+    function renderBuildPlan() {
+        const buildList = document.getElementById('build-list');
+        buildList.innerHTML = '';
+
+        const allItems = Object.keys(database);
+        
+        allItems.forEach(itemName => {
+            if (searchTerm && !itemName.toLowerCase().includes(searchTerm.toLowerCase())) {
+                if (!buildPlan[itemName]) return; 
+            }
+
+            const currentQty = buildPlan[itemName] || 0;
+            const hasValue = currentQty > 0;
+            const bgClass = hasValue ? 'bg-slate-700/80 border-slate-500 shadow-sm' : 'bg-transparent border-transparent hover:bg-slate-800/50';
+            const textClass = hasValue ? 'text-white font-semibold' : 'text-slate-400';
+
+            const row = document.createElement('div');
+            row.className = `flex justify-between items-center p-3 rounded-lg border transition-all duration-200 mx-2 mb-1 ${bgClass}`;
+            row.innerHTML = `
+                <span class="${textClass} truncate pr-4" title="${itemName}">${itemName}</span>
+                <div class="flex items-center gap-1 bg-nms-bg rounded-md p-1 border border-nms-border shadow-inner shrink-0">
+                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${itemName.replace(/'/g, "\\'")}', -1)">-</button>
+                    <input type="number" min="0" value="${currentQty}" data-item="${itemName}" 
+                           class="w-14 bg-transparent text-center text-white font-mono focus:outline-none"
+                           onchange="manualSetQty('${itemName.replace(/'/g, "\\'")}', this.value)">
+                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${itemName.replace(/'/g, "\\'")}', 1)">+</button>
+                </div>
+            `;
+            buildList.appendChild(row);
+        });
+
+        if (buildList.innerHTML === '') {
+            buildList.innerHTML = '<div class="text-slate-500 text-center p-6 italic">No items match your search.</div>';
+        }
+    }
+
+    function filterItems(val) {
+        searchTerm = val;
+        renderBuildPlan();
+    }
+
+    // --- 6. LOGIC HANDLERS ---
+    function adjustQty(item, change) {
+        let current = buildPlan[item] || 0;
+        let newValue = Math.max(0, current + change);
+        updatePlan(item, newValue);
+    }
+
+    function manualSetQty(item, value) {
+        let newValue = Math.max(0, parseInt(value) || 0);
+        updatePlan(item, newValue);
+    }
+
+    function updatePlan(item, newValue) {
+        if (newValue > 0) buildPlan[item] = newValue;
+        else delete buildPlan[item];
+        localStorage.setItem('nmsBuildPlan', JSON.stringify(buildPlan));
+        renderBuildPlan(); 
+        calculateRequirements();
+    }
+
+    // NEW: Handle inventory input changes
+    function updateInventory(item, value) {
+        let have = Math.max(0, parseInt(value) || 0);
+        if (have > 0) inventory[item] = have;
+        else delete inventory[item];
+        
+        localStorage.setItem('nmsInventory', JSON.stringify(inventory));
+        calculateRequirements(); // Re-render the right side to show progress
+    }
+
+    function clearPlan() {
+        if(confirm("Clear all items from your build plan?")) {
+            buildPlan = {};
+            localStorage.removeItem('nmsBuildPlan');
+            if (Object.keys(database).length > 0) {
+                renderBuildPlan();
+                calculateRequirements();
+            }
+        }
+    }
+
+    // NEW: Clear just the collected inventory
+    function clearInventory() {
+        if(confirm("Reset all collected inventory amounts to zero?")) {
+            inventory = {};
+            localStorage.removeItem('nmsInventory');
+            if (Object.keys(database).length > 0) calculateRequirements();
+        }
+    }
+
+    // --- 7. ENGINE & RESULTS ---
+    function calculateRequirements() {
+        if (Object.keys(database).length === 0) return;
+
+        let componentsNeeded = {};
+        let rawNeeded = {};
+
+        // The new "Smart" Breakdown Engine
+        function breakdown(itemName, requiredAmount, isTopLevel = false) {
+            const itemData = database[itemName];
+            
+            // If the item doesn't exist, or we need 0 of it, stop calculating.
+            if (!itemData || requiredAmount <= 0) return; 
+
+            // Step 1: Check Inventory. 
+            // How many do we already have? (We ignore the inventory of the top-level target items)
+            let currentStock = isTopLevel ? 0 : (inventory[itemName] || 0);
+            
+            // Step 2: Calculate Shortfall. 
+            // How many do we STILL need to build from scratch?
+            let shortfall = Math.max(0, requiredAmount - currentStock);
+
+            // Step 3: Log the Component
+            if (!isTopLevel && itemData.type === "component") {
+                // We record the GROSS amount needed so the UI still shows your overall goal
+                componentsNeeded[itemName] = (componentsNeeded[itemName] || 0) + requiredAmount;
+            }
+
+            // Step 4: Log the Raw Materials
+            if (itemData.type === "raw") {
+                rawNeeded[itemName] = (rawNeeded[itemName] || 0) + requiredAmount;
+            } 
+            
+            // Step 5: The Magic Trick
+            else if (itemData.recipe) {
+                for (const [ingredient, amountPerItem] of Object.entries(itemData.recipe)) {
+                    // CRITICAL: We only pass the SHORTFALL down to the next tier.
+                    // If you needed 5, but have 5, shortfall is 0. It passes 0 down, 
+                    // completely erasing the raw material requirement!
+                    breakdown(ingredient, amountPerItem * shortfall, false);
+                }
+            }
+        }
+
+        // Kick off the math for everything in the build plan
+        for (const [item, qty] of Object.entries(buildPlan)) {
+            breakdown(item, qty, true); 
+        }
+
+        renderResults(componentsNeeded, rawNeeded);
+    }
+
+    // NEW: Helper to build the visual row with progress inputs
+    function buildResultRow(name, totalNeeded, isRaw) {
+        const have = inventory[name] || 0;
+        const isComplete = have >= totalNeeded;
+        const percent = Math.min(100, (have / totalNeeded) * 100);
+
+        // Styling based on completion
+        const textStyle = isComplete ? 'text-slate-500 line-through' : 'text-slate-300 font-medium';
+        const totalBoxStyle = isComplete ? 'bg-green-900/30 text-green-500 border-green-800' : 
+                             (isRaw ? 'bg-slate-900 text-nms-accent border-slate-700' : 'bg-slate-700 text-white border-slate-600');
+        const inputBg = isComplete ? 'bg-slate-800/50 text-slate-500 border-slate-700' : 'bg-slate-800 text-white border-slate-500 focus:border-nms-accent focus:ring-1 focus:ring-nms-accent';
+
+        return `
+            <li class="flex flex-col py-3 border-b border-slate-700/50 last:border-0">
+                <div class="flex justify-between items-center w-full gap-4">
+                    <span class="${textStyle} truncate" title="${name}">${name}</span>
+                    
+                    <div class="flex items-center gap-2 shrink-0">
+                        <div class="relative">
+                            <span class="absolute text-xs text-slate-500 -top-4 right-1">Have</span>
+                            <input type="number" min="0" value="${have > 0 ? have : ''}" placeholder="0"
+                                   class="w-20 ${inputBg} text-right font-mono px-2 py-1 rounded outline-none transition-all shadow-inner"
+                                   onkeyup="updateInventory('${name.replace(/'/g, "\\'")}', this.value)"
+                                   onchange="updateInventory('${name.replace(/'/g, "\\'")}', this.value)">
+                        </div>
+                        <span class="text-slate-500 text-lg">/</span>
+                        <div class="relative">
+                            <span class="absolute text-xs text-slate-500 -top-4 right-1">Need</span>
+                            <span class="inline-block w-20 text-center font-mono font-bold ${totalBoxStyle} px-2 py-1 rounded shadow-sm border">${totalNeeded}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                ${(!isComplete && have > 0) ? `
+                    <div class="w-full bg-slate-800 rounded-full h-1 mt-3 overflow-hidden border border-slate-700">
+                        <div class="bg-nms-accent h-1 rounded-full transition-all duration-300" style="width: ${percent}%"></div>
+                    </div>
+                ` : ''}
+            </li>
+        `;
+    }
+
+    function renderResults(components, raw) {
+        const compList = document.getElementById('components-list');
+        const rawList = document.getElementById('raw-list');
+        compList.innerHTML = '';
+        rawList.innerHTML = '';
+
+        const compKeys = Object.entries(components).sort((a,b) => b[1] - a[1]);
+        const rawKeys = Object.entries(raw).sort((a,b) => b[1] - a[1]);
+
+        if (compKeys.length === 0) compList.innerHTML = '<li class="text-slate-500 italic py-2">No intermediate components required.</li>';
+        else compKeys.forEach(([name, amount]) => compList.innerHTML += buildResultRow(name, amount, false));
+
+        if (rawKeys.length === 0) rawList.innerHTML = '<li class="text-slate-500 italic py-2">No raw materials required.</li>';
+        else rawKeys.forEach(([name, amount]) => rawList.innerHTML += buildResultRow(name, amount, true));
+    }
+
+    function startApp() {
+        document.getElementById('searchInput').disabled = false;
+        renderBuildPlan();
+        calculateRequirements();
+    }
+
+    // --- 8. BOOTSTRAP ---
+    async function init() {
+        try {
+            const cachedData = await loadDatabaseFromBrowser();
+            if (cachedData && Object.keys(cachedData).length > 0) {
+                database = cachedData;
+                startApp();
+            } else {
+                showUploadPrompt();
+            }
+        } catch (error) {
+            showUploadPrompt();
+        }
+    }
+
+    function showUploadPrompt() {
+        document.getElementById('build-list').innerHTML = `
+            <div class="p-8 text-center text-slate-400 flex flex-col items-center justify-center border-2 border-dashed border-slate-700 rounded-lg m-2 h-4/5">
+                <span class="text-4xl mb-4">🌌</span>
+                <p>Awaiting database connection...</p>
+                <p class="text-sm mt-2 text-slate-500">Use the button above to load your items.json file.</p>
+            </div>
+        `;
+    }
+
+    init();
+</script>
+</body>
+</html>
