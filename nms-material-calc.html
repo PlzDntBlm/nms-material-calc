@@ -202,6 +202,13 @@
     // --- 5. UI RENDERERS ---
     function renderBuildPlan() {
         const buildList = document.getElementById('build-list');
+        
+        // 1. Capture focus AND cursor position
+        const activeEl = document.activeElement;
+        const focusedId = activeEl ? activeEl.id : null;
+        const start = activeEl ? activeEl.selectionStart : null;
+        const end = activeEl ? activeEl.selectionEnd : null;
+
         buildList.innerHTML = '';
 
         const allItems = Object.keys(database);
@@ -215,24 +222,32 @@
             const hasValue = currentQty > 0;
             const bgClass = hasValue ? 'bg-slate-700/80 border-slate-500 shadow-sm' : 'bg-transparent border-transparent hover:bg-slate-800/50';
             const textClass = hasValue ? 'text-white font-semibold' : 'text-slate-400';
+            const safeName = itemName.replace(/'/g, "\\'");
+            const inputId = `input-plan-${itemName.replace(/\s+/g, '-')}`;
 
             const row = document.createElement('div');
             row.className = `flex justify-between items-center p-3 rounded-lg border transition-all duration-200 mx-2 mb-1 ${bgClass}`;
             row.innerHTML = `
                 <span class="${textClass} truncate pr-4" title="${itemName}">${itemName}</span>
                 <div class="flex items-center gap-1 bg-nms-bg rounded-md p-1 border border-nms-border shadow-inner shrink-0">
-                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${itemName.replace(/'/g, "\\'")}', -1)">-</button>
-                    <input type="number" min="0" value="${currentQty}" data-item="${itemName}" 
+                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${safeName}', -1)">-</button>
+                    <input type="text" inputmode="numeric" value="${currentQty}" id="${inputId}"
                            class="w-14 bg-transparent text-center text-white font-mono focus:outline-none"
-                           onchange="manualSetQty('${itemName.replace(/'/g, "\\'")}', this.value)">
-                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${itemName.replace(/'/g, "\\'")}', 1)">+</button>
+                           oninput="this.value = this.value.replace(/[^0-9]/g, ''); manualSetQty('${safeName}', this.value)">
+                    <button class="w-8 h-8 rounded flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition" onclick="adjustQty('${safeName}', 1)">+</button>
                 </div>
             `;
             buildList.appendChild(row);
         });
 
-        if (buildList.innerHTML === '') {
-            buildList.innerHTML = '<div class="text-slate-500 text-center p-6 italic">No items match your search.</div>';
+        // 2. Restore focus AND cursor position
+        if (focusedId) {
+            const el = document.getElementById(focusedId);
+            if (el) {
+                el.focus();
+                // This ensures the cursor stays where you were typing
+                if (start !== null) el.setSelectionRange(start, end);
+            }
         }
     }
 
@@ -348,8 +363,8 @@
         const have = inventory[name] || 0;
         const isComplete = have >= totalNeeded;
         const percent = Math.min(100, (have / totalNeeded) * 100);
+        const inputId = `input-inv-${name.replace(/\s+/g, '-')}`;
 
-        // Styling based on completion
         const textStyle = isComplete ? 'text-slate-500 line-through' : 'text-slate-300 font-medium';
         const totalBoxStyle = isComplete ? 'bg-green-900/30 text-green-500 border-green-800' : 
                              (isRaw ? 'bg-slate-900 text-nms-accent border-slate-700' : 'bg-slate-700 text-white border-slate-600');
@@ -359,14 +374,12 @@
             <li class="flex flex-col py-3 border-b border-slate-700/50 last:border-0">
                 <div class="flex justify-between items-center w-full gap-4">
                     <span class="${textStyle} truncate" title="${name}">${name}</span>
-                    
                     <div class="flex items-center gap-2 shrink-0">
                         <div class="relative">
                             <span class="absolute text-xs text-slate-500 -top-4 right-1">Have</span>
-                            <input type="number" min="0" value="${have > 0 ? have : ''}" placeholder="0"
+                            <input type="text" inputmode="numeric" value="${have > 0 ? have : ''}" placeholder="0" id="${inputId}"
                                    class="w-20 ${inputBg} text-right font-mono px-2 py-1 rounded outline-none transition-all shadow-inner"
-                                   onkeyup="updateInventory('${name.replace(/'/g, "\\'")}', this.value)"
-                                   onchange="updateInventory('${name.replace(/'/g, "\\'")}', this.value)">
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateInventory('${name.replace(/'/g, "\\'")}', this.value)">
                         </div>
                         <span class="text-slate-500 text-lg">/</span>
                         <div class="relative">
@@ -375,7 +388,6 @@
                         </div>
                     </div>
                 </div>
-                
                 ${(!isComplete && have > 0) ? `
                     <div class="w-full bg-slate-800 rounded-full h-1 mt-3 overflow-hidden border border-slate-700">
                         <div class="bg-nms-accent h-1 rounded-full transition-all duration-300" style="width: ${percent}%"></div>
@@ -388,6 +400,13 @@
     function renderResults(components, raw) {
         const compList = document.getElementById('components-list');
         const rawList = document.getElementById('raw-list');
+        
+        // 1. Capture focus AND cursor position
+        const activeEl = document.activeElement;
+        const focusedId = activeEl ? activeEl.id : null;
+        const start = activeEl ? activeEl.selectionStart : null;
+        const end = activeEl ? activeEl.selectionEnd : null;
+
         compList.innerHTML = '';
         rawList.innerHTML = '';
 
@@ -399,8 +418,17 @@
 
         if (rawKeys.length === 0) rawList.innerHTML = '<li class="text-slate-500 italic py-2">No raw materials required.</li>';
         else rawKeys.forEach(([name, amount]) => rawList.innerHTML += buildResultRow(name, amount, true));
-    }
 
+        // 2. Restore focus AND cursor position
+        if (focusedId) {
+            const el = document.getElementById(focusedId);
+            if (el) {
+                el.focus();
+                if (start !== null) el.setSelectionRange(start, end);
+            }
+        }
+    }
+    
     function startApp() {
         document.getElementById('searchInput').disabled = false;
         renderBuildPlan();
