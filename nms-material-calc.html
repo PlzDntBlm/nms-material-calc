@@ -30,6 +30,8 @@
         /* Hide arrows on number inputs */
         input[type="number"]::-webkit-inner-spin-button, 
         input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        /* Hide default details arrow */
+        details > summary::-webkit-details-marker { display: none; }
     </style>
 </head>
 <body class="bg-nms-bg text-nms-text font-sans antialiased min-h-screen flex flex-col items-center p-4 md:p-8">
@@ -49,7 +51,7 @@
     <div class="w-full max-w-7xl mb-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-nms-border pb-4">
         <div>
             <h1 class="text-3xl md:text-4xl font-bold text-white tracking-tight">Blueprint<span class="text-nms-accent">OS</span></h1>
-            <p class="text-sm text-slate-400 mt-1">Deep Storage Edition + Smart Logistics</p>
+            <p class="text-sm text-slate-400 mt-1">Deep Storage Edition + Smart Alternates</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <label class="cursor-pointer bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded transition-colors text-sm font-medium flex items-center gap-2 shadow-sm border border-slate-500">
@@ -68,9 +70,19 @@
     <!-- Main Grid -->
     <div class="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-6">
 
-        <!-- Left Pane: Search & Active Build Plan -->
+        <!-- Left Pane: Tabs & Search -->
         <div class="lg:col-span-5 flex flex-col gap-4">
             
+            <!-- Tabs -->
+            <div class="flex space-x-2 bg-slate-800 p-1.5 rounded-xl border border-slate-700 shadow-inner">
+                <button id="tab-btn-plan" onclick="switchTab('plan')" class="flex-1 py-2 px-4 text-sm font-bold rounded-lg bg-slate-700 text-white shadow-sm transition-all flex items-center justify-center gap-2">
+                    <span>📋</span> Build Plan
+                </button>
+                <button id="tab-btn-inv" onclick="switchTab('inv')" class="flex-1 py-2 px-4 text-sm font-bold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 transition-all flex items-center justify-center gap-2">
+                    <span>🎒</span> Extra Inventory
+                </button>
+            </div>
+
             <!-- Search Box -->
             <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border p-4 relative z-20">
                 <div class="relative">
@@ -84,16 +96,16 @@
                 </ul>
             </div>
 
-            <!-- Build Plan List -->
-            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border flex flex-col flex-1 min-h-[500px]">
+            <!-- List Container -->
+            <div class="bg-nms-panel rounded-xl shadow-lg border border-nms-border flex flex-col flex-1 min-h-[450px]">
                 <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border flex justify-between items-center">
-                    <h2 class="text-lg font-semibold text-white flex items-center gap-2">
+                    <h2 id="list-title" class="text-lg font-semibold text-white flex items-center gap-2">
                         <span>📋</span> Active Build Plan
                     </h2>
-                    <span id="planCount" class="text-xs font-bold text-nms-accent bg-orange-500/10 px-2 py-1 rounded-full border border-orange-500/20">0 Items</span>
+                    <span id="listCount" class="text-xs font-bold text-nms-accent bg-orange-500/10 px-2 py-1 rounded-full border border-orange-500/20">0 Items</span>
                 </div>
-                <div id="build-list" class="p-3 flex-1 overflow-y-auto content-start">
-                    <!-- Build plan items render here -->
+                <div id="dynamic-list" class="p-3 flex-1 overflow-y-auto content-start">
+                    <!-- Items render here -->
                 </div>
             </div>
         </div>
@@ -118,7 +130,7 @@
                     <h2 class="text-lg font-semibold text-white flex items-center gap-2">
                         <span>⛏️</span> 1. The Gathering List
                     </h2>
-                    <p class="text-xs text-slate-400 mt-1">Your primary shopping list. Gather these base elements from the world.</p>
+                    <p class="text-xs text-slate-400 mt-1">Gather these base elements. If you use an alternate recipe below, you can ignore its base element here.</p>
                 </div>
                 <div class="p-4">
                     <ul id="raw-list" class="flex flex-col gap-1"></ul>
@@ -126,7 +138,7 @@
             </div>
 
             <!-- Step 2: Refined Materials -->
-            <div id="refined-container" class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden hidden">
+            <div id="refined-container" class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden hidden border-t-4 border-t-purple-500">
                 <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
                     <h2 class="text-lg font-semibold text-white flex items-center gap-2">
                         <span>🔮</span> 2. Refined Materials
@@ -139,7 +151,7 @@
             </div>
 
             <!-- Step 3: Pre-Crafted Components -->
-            <div id="components-container" class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden hidden">
+            <div id="components-container" class="bg-nms-panel rounded-xl shadow-lg border border-nms-border overflow-hidden hidden border-t-4 border-t-blue-500">
                 <div class="bg-slate-800/50 px-6 py-4 border-b border-nms-border">
                     <h2 class="text-lg font-semibold text-white flex items-center gap-2">
                         <span>⚙️</span> 3. Crafted Components
@@ -159,9 +171,9 @@
     let database = {};
     let buildPlan = JSON.parse(localStorage.getItem('nmsBuildPlan')) || {};
     let inventory = JSON.parse(localStorage.getItem('nmsInventory')) || {}; 
+    let activeTab = 'plan'; // 'plan' or 'inv'
 
-    // We manually assign common standard refiner ratios because in-game "recipes" arrays 
-    // are highly dynamic, but these are universally standard for base building components.
+    // Hardcoded primary paths for Base/Refiner items so the tree breaks down cleanly
     const REFINED_RECIPES = {
         "Pure Ferrite": { "Ferrite Dust": 1 },
         "Magnetised Ferrite": { "Pure Ferrite": 2 },
@@ -176,6 +188,7 @@
     // --- 2. INDEXED DB ENGINE ---
     const DB_NAME = 'NMSBlueprintOS';
     const STORE_NAME = 'databaseStore';
+    const DATASET_KEY = 'primaryDataset_v3'; // <--- BUMPED VERSION TO FORCE CACHE CLEAR
 
     function openDB() {
         return new Promise((resolve, reject) => {
@@ -193,7 +206,7 @@
         return new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readwrite');
             const store = tx.objectStore(STORE_NAME);
-            store.put(data, 'primaryDataset');
+            store.put(data, DATASET_KEY);
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
         });
@@ -204,7 +217,7 @@
         return new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
             const store = tx.objectStore(STORE_NAME);
-            const request = store.get('primaryDataset');
+            const request = store.get(DATASET_KEY);
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error);
         });
@@ -246,29 +259,39 @@
             let hasIngredients = item.ingredients && item.ingredients.length > 0;
             let type = "raw";
             let recipe = {};
+            let alternates = [];
             
-            // 1. Inventory crafted components
             if (hasIngredients) {
                 type = "component";
                 item.ingredients.forEach(ing => {
                     let ingredientName = idToNameMap[ing.id] || ing.id;
                     recipe[ingredientName] = ing.amount;
                 });
-            } 
-            // 2. Fix for Refiner items
-            else if (REFINED_RECIPES[item.name]) {
+            } else if (REFINED_RECIPES[item.name]) {
                 type = "refined";
                 recipe = REFINED_RECIPES[item.name];
             }
 
-            // Cleanup category string for UI badge
+            // Extract all alternate refiner recipes
+            if (item.recipes && item.recipes.length > 0) {
+                item.recipes.forEach(r => {
+                    let inputs = {};
+                    r.ingredients.forEach(ing => {
+                        inputs[idToNameMap[ing.id] || ing.id] = ing.amount;
+                    });
+                    alternates.push({
+                        inputs: inputs,
+                        outputAmount: r.result.amount
+                    });
+                });
+            }
+
             let category = item.category || "Item";
             category = category.replace(/^(technology_category_|product_category_|substance_category_)/, '').replace(/_/g, ' ');
             
-            formattedDB[item.name] = { type, recipe, category };
+            formattedDB[item.name] = { type, recipe, alternates, category };
         }
         
-        // Sort alphabetically
         return Object.keys(formattedDB).sort().reduce((obj, key) => {
             obj[key] = formattedDB[key];
             return obj;
@@ -276,6 +299,30 @@
     }
 
     // --- 5. UI CONTROLLERS ---
+    function switchTab(tab) {
+        activeTab = tab;
+        const btnPlan = document.getElementById('tab-btn-plan');
+        const btnInv = document.getElementById('tab-btn-inv');
+        const searchInput = document.getElementById('searchInput');
+        const listTitle = document.getElementById('list-title');
+
+        if (tab === 'plan') {
+            btnPlan.className = "flex-1 py-2 px-4 text-sm font-bold rounded-lg bg-slate-700 text-white shadow-sm transition-all flex items-center justify-center gap-2";
+            btnInv.className = "flex-1 py-2 px-4 text-sm font-bold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 transition-all flex items-center justify-center gap-2";
+            searchInput.placeholder = "Search to add items to build plan...";
+            listTitle.innerHTML = "<span>📋</span> Active Build Plan";
+        } else {
+            btnPlan.className = "flex-1 py-2 px-4 text-sm font-bold rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 transition-all flex items-center justify-center gap-2";
+            btnInv.className = "flex-1 py-2 px-4 text-sm font-bold rounded-lg bg-slate-700 text-blue-400 shadow-sm transition-all flex items-center justify-center gap-2";
+            searchInput.placeholder = "Search to add to your extra inventory...";
+            listTitle.innerHTML = "<span>🎒</span> Extra Inventory";
+        }
+        
+        document.getElementById('searchResults').classList.add('hidden');
+        document.getElementById('searchInput').value = '';
+        renderList();
+    }
+
     function handleSearch(query) {
         const resultsEl = document.getElementById('searchResults');
         resultsEl.innerHTML = '';
@@ -289,7 +336,7 @@
         
         for (const itemName of Object.keys(database)) {
             if (itemName.toLowerCase().includes(lowerQuery)) {
-                if (matches >= 20) break; // Limit results
+                if (matches >= 20) break; 
                 matches++;
                 
                 const typeTag = database[itemName].category;
@@ -301,7 +348,12 @@
                     <span class="text-[10px] uppercase tracking-wider text-slate-400 bg-slate-900/80 px-2 py-1 rounded border border-slate-700">${typeTag}</span>
                 `;
                 li.onclick = () => {
-                    adjustQty(itemName, 1);
+                    if (activeTab === 'plan') {
+                        adjustQty(itemName, 1);
+                    } else {
+                        // Add to extra inventory with 1 unit initially
+                        if (!inventory[itemName]) updateInventory(itemName, 1, false);
+                    }
                     document.getElementById('searchInput').value = '';
                     resultsEl.classList.add('hidden');
                 };
@@ -327,21 +379,27 @@
         }
     });
 
+    function renderList() {
+        if (activeTab === 'plan') renderBuildPlan();
+        else renderInventoryList();
+    }
+
     function renderBuildPlan() {
-        const buildList = document.getElementById('build-list');
-        const planCount = document.getElementById('planCount');
+        const listEl = document.getElementById('dynamic-list');
+        const countEl = document.getElementById('listCount');
         
         const activeEl = document.activeElement;
         const focusedId = activeEl ? activeEl.id : null;
-        const start = activeEl ? activeEl.selectionStart : null;
-        const end = activeEl ? activeEl.selectionEnd : null;
+        const start = (activeEl && activeEl.tagName === 'INPUT') ? activeEl.selectionStart : null;
+        const end = (activeEl && activeEl.tagName === 'INPUT') ? activeEl.selectionEnd : null;
 
-        buildList.innerHTML = '';
-        const planItems = Object.keys(buildPlan).sort();
-        planCount.textContent = `${planItems.length} Items`;
+        listEl.innerHTML = '';
+        const items = Object.keys(buildPlan).sort();
+        countEl.textContent = `${items.length} Items`;
+        countEl.className = "text-xs font-bold text-nms-accent bg-orange-500/10 px-2 py-1 rounded-full border border-orange-500/20";
 
-        if (planItems.length === 0) {
-            buildList.innerHTML = `
+        if (items.length === 0) {
+            listEl.innerHTML = `
                 <div class="h-full flex flex-col items-center justify-center text-slate-500 text-center px-4 opacity-60 pb-8">
                     <span class="text-4xl mb-3">🛠️</span>
                     <p class="font-medium">Your build plan is empty.</p>
@@ -351,7 +409,7 @@
             return;
         }
 
-        planItems.forEach(itemName => {
+        items.forEach(itemName => {
             const currentQty = buildPlan[itemName];
             const safeName = itemName.replace(/'/g, "\\'");
             const inputId = `input-plan-${itemName.replace(/\s+/g, '-')}`;
@@ -377,9 +435,70 @@
                     </button>
                 </div>
             `;
-            buildList.appendChild(row);
+            listEl.appendChild(row);
         });
 
+        restoreFocus(focusedId, start, end);
+    }
+
+    function renderInventoryList() {
+        const listEl = document.getElementById('dynamic-list');
+        const countEl = document.getElementById('listCount');
+        
+        const activeEl = document.activeElement;
+        const focusedId = activeEl ? activeEl.id : null;
+        const start = (activeEl && activeEl.tagName === 'INPUT') ? activeEl.selectionStart : null;
+        const end = (activeEl && activeEl.tagName === 'INPUT') ? activeEl.selectionEnd : null;
+
+        listEl.innerHTML = '';
+        const items = Object.keys(inventory).sort();
+        countEl.textContent = `${items.length} Items`;
+        countEl.className = "text-xs font-bold text-blue-400 bg-blue-500/10 px-2 py-1 rounded-full border border-blue-500/20";
+
+        if (items.length === 0) {
+            listEl.innerHTML = `
+                <div class="h-full flex flex-col items-center justify-center text-slate-500 text-center px-4 opacity-60 pb-8">
+                    <span class="text-4xl mb-3">🎒</span>
+                    <p class="font-medium">Your extra inventory is empty.</p>
+                    <p class="text-sm mt-1">Search and add resources you already own to unlock smart alternate recipes.</p>
+                </div>
+            `;
+            return;
+        }
+
+        items.forEach(itemName => {
+            const currentQty = inventory[itemName];
+            const safeName = itemName.replace(/'/g, "\\'");
+            const inputId = `input-inv-main-${itemName.replace(/\s+/g, '-')}`;
+            const typeTag = database[itemName]?.category || 'Item';
+
+            const row = document.createElement('div');
+            row.className = `flex justify-between items-center p-3 rounded-lg border border-slate-600 bg-slate-700/50 shadow-sm mb-2 mx-1 transition-all hover:bg-slate-700/80 group`;
+            row.innerHTML = `
+                <div class="flex flex-col overflow-hidden mr-2">
+                    <span class="text-white font-semibold truncate" title="${itemName}">${itemName}</span>
+                    <span class="text-[10px] text-slate-400 capitalize">${typeTag}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-1 bg-slate-900 rounded-md p-1 border border-slate-600 shadow-inner">
+                        <button class="w-8 h-7 rounded bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-600 transition flex items-center justify-center text-xs font-bold" onclick="adjustInvQty('${safeName}', -50)">-50</button>
+                        <input type="text" inputmode="numeric" value="${currentQty}" id="${inputId}"
+                               class="w-14 bg-transparent text-center text-white font-mono text-sm focus:outline-none"
+                               oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateInventory('${safeName}', this.value, false)">
+                        <button class="w-8 h-7 rounded bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-600 transition flex items-center justify-center text-xs font-bold" onclick="adjustInvQty('${safeName}', 50)">+50</button>
+                    </div>
+                    <button class="w-7 h-7 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/20 transition flex items-center justify-center" onclick="updateInventory('${safeName}', 0, true)" title="Remove item">
+                        ✕
+                    </button>
+                </div>
+            `;
+            listEl.appendChild(row);
+        });
+
+        restoreFocus(focusedId, start, end);
+    }
+
+    function restoreFocus(focusedId, start, end) {
         if (focusedId) {
             const el = document.getElementById(focusedId);
             if (el) {
@@ -401,20 +520,29 @@
         updatePlan(item, newValue);
     }
 
+    function adjustInvQty(item, change) {
+        let current = inventory[item] || 0;
+        let newValue = Math.max(0, current + change);
+        updateInventory(item, newValue, false);
+    }
+
     function updatePlan(item, newValue) {
         if (newValue > 0) buildPlan[item] = newValue;
         else delete buildPlan[item];
         localStorage.setItem('nmsBuildPlan', JSON.stringify(buildPlan));
-        renderBuildPlan(); 
+        renderList(); 
         calculateRequirements();
     }
 
-    function updateInventory(item, value) {
-        let have = Math.max(0, parseInt(value) || 0);
-        if (have > 0) inventory[item] = have;
-        else delete inventory[item];
-        
+    function updateInventory(item, value, forceDelete = false) {
+        if (forceDelete) {
+            delete inventory[item];
+        } else {
+            let have = value === '' ? 0 : parseInt(value);
+            inventory[item] = have;
+        }
         localStorage.setItem('nmsInventory', JSON.stringify(inventory));
+        renderList(); 
         calculateRequirements(); 
     }
 
@@ -423,7 +551,7 @@
             buildPlan = {};
             localStorage.removeItem('nmsBuildPlan');
             if (Object.keys(database).length > 0) {
-                renderBuildPlan();
+                renderList();
                 calculateRequirements();
             }
         }
@@ -433,7 +561,10 @@
         if(confirm("Reset all collected inventory amounts to zero?")) {
             inventory = {};
             localStorage.removeItem('nmsInventory');
-            if (Object.keys(database).length > 0) calculateRequirements();
+            if (Object.keys(database).length > 0) {
+                renderList();
+                calculateRequirements();
+            }
         }
     }
 
@@ -491,10 +622,12 @@
 
     // Renders the row for all requirement types based on the 'type' flag
     function buildResultRow(name, totalNeeded, type) {
+        const itemData = database[name];
         const have = inventory[name] || 0;
         const isComplete = have >= totalNeeded;
         const percent = Math.min(100, (have / totalNeeded) * 100);
-        const inputId = `input-inv-${name.replace(/\s+/g, '-')}`;
+        const shortfall = Math.max(0, totalNeeded - have);
+        const inputId = `input-inv-req-${name.replace(/\s+/g, '-')}`;
 
         let textStyle, boxStyle, barColor, note;
 
@@ -507,17 +640,119 @@
             textStyle = isComplete ? 'text-slate-500 line-through' : 'text-purple-300 font-medium';
             boxStyle = isComplete ? 'bg-green-900/30 text-green-500 border-green-800' : 'bg-purple-900/30 text-purple-400 border-purple-500/40';
             barColor = isComplete ? 'bg-green-500' : 'bg-purple-500';
-            const shortfall = Math.max(0, totalNeeded - have);
             note = isComplete ? '✓ Refined' : `→ ${shortfall} missing (Costs forwarded to Gathering List)`;
         } else {
             textStyle = isComplete ? 'text-slate-500 line-through' : 'text-blue-300 font-medium';
             boxStyle = isComplete ? 'bg-green-900/30 text-green-500 border-green-800' : 'bg-blue-900/30 text-blue-400 border-blue-500/40';
             barColor = isComplete ? 'bg-green-500' : 'bg-blue-500';
-            const shortfall = Math.max(0, totalNeeded - have);
             note = isComplete ? '✓ Crafted' : `→ ${shortfall} missing (Costs forwarded to Gathering List)`;
         }
 
         const inputBg = isComplete ? 'bg-slate-800/50 text-slate-500 border-slate-700' : 'bg-slate-900 text-white border-slate-600 focus:border-nms-accent focus:ring-1';
+
+        // Alternate Recipes Dropdown Generator
+        let altsHtml = '';
+        if (itemData && itemData.alternates && itemData.alternates.length > 0) {
+            
+            let hasReadyAlt = false;
+            let hasPartialAlt = false;
+
+            let altRows = itemData.alternates.map(alt => {
+                let inputsStr = Object.entries(alt.inputs).map(([k, v]) => `<span class="text-slate-300">${v} ${k}</span>`).join(' + ');
+                let opsNeeded = shortfall > 0 ? Math.ceil(shortfall / alt.outputAmount) : 1;
+                
+                // Calculate if this alternate is viable based on current inventory
+                let maxOpsPossible = Infinity;
+                for (const [k, v] of Object.entries(alt.inputs)) {
+                    let haveOfThis = inventory[k] || 0;
+                    let ops = Math.floor(haveOfThis / v);
+                    if (ops < maxOpsPossible) maxOpsPossible = ops;
+                }
+                
+                let possibleYield = maxOpsPossible * alt.outputAmount;
+                if (shortfall > 0) {
+                    if (possibleYield >= shortfall) hasReadyAlt = true;
+                    else if (possibleYield > 0) hasPartialAlt = true;
+                }
+
+                let statusText = '';
+                let statusColor = '';
+                
+                if (shortfall === 0) {
+                    statusText = '✓ Fulfilled';
+                    statusColor = 'text-slate-500';
+                } else if (possibleYield >= shortfall) {
+                    statusText = '🟢 Ready';
+                    statusColor = 'text-green-400 font-bold';
+                } else if (possibleYield > 0) {
+                    statusText = `🟡 Can make ${possibleYield}`;
+                    statusColor = 'text-yellow-400 font-bold';
+                } else {
+                    statusText = '⚪ Need mats';
+                    statusColor = 'text-slate-500';
+                }
+
+                let rowBorder = (possibleYield >= shortfall && shortfall > 0) 
+                    ? 'border-green-800/50 bg-green-900/10' 
+                    : (possibleYield > 0 && shortfall > 0 ? 'border-yellow-800/50 bg-yellow-900/10' : 'border-slate-700/50 bg-slate-800/30');
+
+                let invInputsHtml = Object.entries(alt.inputs).map(([k, v]) => {
+                    let needed = v * opsNeeded;
+                    let haveOfThis = inventory[k] || 0;
+                    const altInputId = `alt-inv-${k.replace(/\s+/g, '-')}-${name.replace(/\s+/g, '-')}`;
+
+                    return `
+                        <div class="flex items-center gap-1.5 bg-slate-900/80 px-2 py-1 rounded border border-slate-700 shadow-inner">
+                            <span class="text-[10px] text-slate-400 truncate max-w-[80px]" title="${k}">${k}</span>
+                            <input type="text" inputmode="numeric" value="${haveOfThis > 0 ? haveOfThis : ''}" placeholder="0" id="${altInputId}"
+                                   class="w-10 sm:w-14 bg-slate-800 text-white text-right text-[10px] px-1 py-0.5 rounded outline-none focus:border-nms-accent border border-slate-600 transition-colors"
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateInventory('${k.replace(/'/g, "\\'")}', this.value, false)">
+                            <span class="text-slate-500 text-[10px]">/ ${needed}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="p-2 mb-2 border rounded-lg ${rowBorder} last:mb-0 flex flex-col gap-2">
+                        <div class="text-[11px] text-slate-300 flex items-center justify-between gap-2">
+                            <span class="leading-tight flex-1">Refine: ${inputsStr} &rarr; <span class="text-nms-accent font-bold">${alt.outputAmount}</span></span>
+                            <span class="shrink-0 ml-2 ${statusColor}">${statusText}</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            ${invInputsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            let summaryText = `View Alternate Ways to Acquire (${itemData.alternates.length})`;
+            let summaryClass = `text-slate-400 hover:text-white`;
+            let detailsAttr = '';
+            
+            if (shortfall > 0) {
+                if (hasReadyAlt) {
+                    summaryText = `💡 Alternate Available! (${itemData.alternates.length} options)`;
+                    summaryClass = `text-green-400 font-bold hover:text-green-300`;
+                    detailsAttr = 'open';
+                } else if (hasPartialAlt) {
+                    summaryText = `💡 Partial Alternate Available! (${itemData.alternates.length} options)`;
+                    summaryClass = `text-yellow-400 font-bold hover:text-yellow-300`;
+                    detailsAttr = 'open';
+                }
+            }
+
+            altsHtml = `
+                <details ${detailsAttr} class="mt-3 text-sm group/details outline-none w-full bg-slate-800/30 rounded-lg border border-slate-700/50 overflow-hidden">
+                    <summary class="text-xs ${summaryClass} cursor-pointer list-none select-none flex items-center gap-2 p-2.5 transition-colors outline-none hover:bg-slate-700/50">
+                        <span class="transform transition-transform group-open/details:rotate-90 text-[10px] text-nms-accent">▶</span>
+                        ${summaryText}
+                    </summary>
+                    <div class="p-2 border-t border-slate-700/50 max-h-72 overflow-y-auto w-full">
+                        ${altRows}
+                    </div>
+                </details>
+            `;
+        }
 
         return `
             <li class="flex flex-col py-3 border-b border-slate-700/50 last:border-0 hover:bg-slate-800/50 px-3 -mx-3 rounded-lg transition-colors group">
@@ -531,7 +766,7 @@
                             <span class="text-[10px] uppercase font-bold tracking-wider text-slate-500 mr-2 hidden sm:block">Have</span>
                             <input type="text" inputmode="numeric" value="${have > 0 ? have : ''}" placeholder="0" id="${inputId}"
                                    class="w-16 sm:w-20 ${inputBg} text-right font-mono px-2 py-1.5 rounded outline-none transition-all shadow-inner"
-                                   oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateInventory('${name.replace(/'/g, "\\'")}', this.value)">
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateInventory('${name.replace(/'/g, "\\'")}', this.value, false)">
                         </div>
                         <span class="text-slate-600 text-lg font-light mx-1">/</span>
                         <div class="relative flex items-center">
@@ -544,6 +779,7 @@
                         <div class="${barColor} h-1.5 rounded-full transition-all duration-300" style="width: ${percent}%"></div>
                     </div>
                 ` : ''}
+                ${altsHtml}
             </li>
         `;
     }
@@ -560,13 +796,11 @@
         const statusTitle = document.getElementById('status-title');
         const statusDesc = document.getElementById('status-desc');
         
-        // Preserve focus state
         const activeEl = document.activeElement;
         const focusedId = activeEl ? activeEl.id : null;
-        const start = activeEl ? activeEl.selectionStart : null;
-        const end = activeEl ? activeEl.selectionEnd : null;
+        const start = (activeEl && activeEl.tagName === 'INPUT') ? activeEl.selectionStart : null;
+        const end = (activeEl && activeEl.tagName === 'INPUT') ? activeEl.selectionEnd : null;
 
-        // Reset
         compList.innerHTML = '';
         refList.innerHTML = '';
         rawList.innerHTML = '';
@@ -577,7 +811,6 @@
 
         let totalMissingRawMats = 0;
 
-        // Build Lists
         if (compKeys.length > 0) {
             compContainer.classList.remove('hidden');
             compList.innerHTML = compKeys.map(([n, a]) => buildResultRow(n, a, 'component')).join('');
@@ -605,7 +838,6 @@
             rawContainer.classList.add('hidden');
         }
 
-        // Update Master Status Banner
         if (Object.keys(buildPlan).length === 0) {
             statusBanner.className = "w-full rounded-xl shadow-lg border p-5 flex items-center justify-between transition-colors duration-300 bg-slate-800 border-slate-600";
             statusIcon.textContent = "📡";
@@ -626,19 +858,12 @@
             statusDesc.textContent = `You are missing ${totalMissingRawMats} base materials to complete this build plan.`;
         }
 
-        // Restore focus
-        if (focusedId) {
-            const el = document.getElementById(focusedId);
-            if (el) {
-                el.focus();
-                if (start !== null) el.setSelectionRange(start, end);
-            }
-        }
+        restoreFocus(focusedId, start, end);
     }
     
     function startApp() {
         document.getElementById('searchInput').disabled = false;
-        renderBuildPlan();
+        renderList();
         calculateRequirements();
     }
 
